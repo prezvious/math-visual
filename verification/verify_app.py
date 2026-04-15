@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 def verify_app():
@@ -6,16 +7,16 @@ def verify_app():
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
 
-        # Get absolute path to index.html
-        cwd = os.getcwd()
-        url = f"file://{cwd}/index.html"
+        # Get absolute path to index.html using pathlib for cross-platform compatibility
+        cwd = Path(__file__).parent.parent.resolve()
+        url = (cwd / "index.html").as_uri()
         print(f"Navigating to {url}")
 
         page.goto(url)
 
         # Verify Title
-        # Wait for title to be populated (JS might update it)
-        page.wait_for_timeout(500)
+        # Wait for DOM to be fully loaded and JS to execute
+        page.wait_for_selector("#pascalTriangle")
         print(f"Page title: {page.title()}")
 
         # 1. Pascal Tab (Default)
@@ -28,7 +29,8 @@ def verify_app():
         # But fill works on input[type=number], for range we can set value via JS
         page.evaluate("document.getElementById('pascalRows').value = 15")
         page.dispatch_event("#pascalRows", "input")
-        page.wait_for_timeout(500)
+        # Wait for the triangle to update
+        page.wait_for_function("document.querySelectorAll('.pascal-row').length > 0")
         page.screenshot(path="verification/pascal_updated.png")
 
         # 2. Lattice Tab
@@ -42,7 +44,8 @@ def verify_app():
         page.dispatch_event("#latticeX", "input")
         page.fill("#latticeY", "15")
         page.dispatch_event("#latticeY", "input")
-        page.wait_for_timeout(1000) # Wait a bit longer for animation/render
+        # Wait for grid cells to render
+        page.wait_for_function("document.querySelectorAll('.lattice-cell').length > 0")
         page.screenshot(path="verification/lattice_updated.png")
 
         # 3. Handshake Tab
@@ -54,7 +57,8 @@ def verify_app():
         print("Updating Handshake to 20...")
         page.evaluate("document.getElementById('peopleCount').value = 20")
         page.dispatch_event("#peopleCount", "input")
-        page.wait_for_timeout(500)
+        # Wait for canvas to be updated
+        page.wait_for_timeout(300)
         page.screenshot(path="verification/handshake_updated.png")
 
         browser.close()

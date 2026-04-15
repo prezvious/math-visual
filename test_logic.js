@@ -12,6 +12,7 @@ global.document = {
 global.window = {};
 
 const assert = require('assert');
+// Import only the pure logic functions to avoid DOM-related code execution
 const { factorial, factorialBigInt, combination, generateRandomPathPure } = require('./script.js');
 
 console.log('Running tests...');
