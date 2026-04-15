@@ -218,13 +218,25 @@ function debounce(func, wait) {
             // Permutation doesn't need init
         }
 
+        // ===================== CONSTANTS =====================
+        const MAX_ROWS = 20;
+        const MIN_ROWS = 1;
+        const MAX_PEOPLE = 20;
+        const MIN_PEOPLE = 2;
+        const MAX_LATTICE = 20;
+        const MIN_LATTICE = 1;
+        const DEBOUNCE_DELAY = 50;
+
         // ===================== PASCAL'S TRIANGLE =====================
         let pascalData = [];
-        const tooltip = document.getElementById('pascalTooltip');
+        let tooltip = null;
 
         function updatePascal() {
             let rows = parseInt(document.getElementById('pascalRows').value);
-            if (rows > 20) rows = 20;
+            // Validate input: clamp to valid range and handle NaN
+            if (isNaN(rows) || rows < MIN_ROWS) rows = MIN_ROWS;
+            if (rows > MAX_ROWS) rows = MAX_ROWS;
+            document.getElementById('pascalRows').value = rows;
             document.getElementById('pascalRowsVal').textContent = rows;
 
             const container = document.getElementById('pascalTriangle');
@@ -237,9 +249,11 @@ function debounce(func, wait) {
                     if (k === 0 || k === n) {
                         pascalData[n][k] = 1;
                     } else {
-                        // Safe access to previous row
+                        // Safe access to previous row with boundary checks
                         const prevRow = pascalData[n-1];
-                        pascalData[n][k] = (prevRow ? prevRow[k-1] + prevRow[k] : 1);
+                        const leftVal = (k > 0 && prevRow && prevRow[k-1] !== undefined) ? prevRow[k-1] : 0;
+                        const rightVal = (prevRow && prevRow[k] !== undefined) ? prevRow[k] : 0;
+                        pascalData[n][k] = leftVal + rightVal;
                     }
                 }
             }
@@ -254,7 +268,8 @@ function debounce(func, wait) {
                     cell.textContent = pascalData[n][k];
                     cell.dataset.row = n;
                     cell.dataset.col = k;
-
+                    // Use event delegation-friendly approach - listeners are added to fresh DOM elements
+                    // Old elements are garbage collected when container.innerHTML is cleared
                     cell.addEventListener('mouseenter', handlePascalHover);
                     cell.addEventListener('mousemove', moveTooltip);
                     cell.addEventListener('mouseleave', handlePascalLeave);
@@ -291,11 +306,14 @@ function debounce(func, wait) {
                 tooltipText += `\n= C(${n - 1}, ${k - 1}) + C(${n - 1}, ${k})`;
                 tooltipText += `\n= ${leftParent} + ${rightParent}`;
             }
-            tooltip.textContent = tooltipText;
-            tooltip.classList.add('visible');
+            if (tooltip) {
+                tooltip.textContent = tooltipText;
+                tooltip.classList.add('visible');
+            }
         }
 
         function moveTooltip(e) {
+            if (!tooltip) return;
             tooltip.style.left = (e.clientX + 15) + 'px';
             tooltip.style.top = (e.clientY + 15) + 'px';
         }
@@ -304,15 +322,23 @@ function debounce(func, wait) {
             document.querySelectorAll('.pascal-cell').forEach(cell => {
                 cell.classList.remove('highlighted', 'parent');
             });
-            tooltip.classList.remove('visible');
+            if (tooltip) {
+                tooltip.classList.remove('visible');
+            }
         }
 
         // ===================== LATTICE PATHS =====================
         let currentPath = [];
 
         function updateLattice() {
-            const x = Math.min(20, Math.max(1, parseInt(document.getElementById('latticeX').value) || 3));
-            const y = Math.min(20, Math.max(1, parseInt(document.getElementById('latticeY').value) || 2));
+            let x = parseInt(document.getElementById('latticeX').value);
+            let y = parseInt(document.getElementById('latticeY').value);
+            
+            // Validate inputs: handle NaN and clamp to valid range
+            if (isNaN(x) || x < MIN_LATTICE) x = MIN_LATTICE;
+            if (x > MAX_LATTICE) x = MAX_LATTICE;
+            if (isNaN(y) || y < MIN_LATTICE) y = MIN_LATTICE;
+            if (y > MAX_LATTICE) y = MAX_LATTICE;
 
             document.getElementById('latticeX').value = x;
             document.getElementById('latticeY').value = y;
@@ -480,7 +506,13 @@ function debounce(func, wait) {
 
         // ===================== HANDSHAKE PROBLEM =====================
         function updateHandshake() {
-            let n = parseInt(document.getElementById('peopleCount').value); if (n > 20) n = 20; document.getElementById('peopleCount').value = n;
+            let n = parseInt(document.getElementById('peopleCount').value);
+            
+            // Validate input: handle NaN and clamp to valid range
+            if (isNaN(n) || n < MIN_PEOPLE) n = MIN_PEOPLE;
+            if (n > MAX_PEOPLE) n = MAX_PEOPLE;
+            
+            document.getElementById('peopleCount').value = n;
             document.getElementById('peopleCountVal').textContent = n;
 
             const handshakes = combination(n, 2);
@@ -565,43 +597,59 @@ function debounce(func, wait) {
         }
 
         // ===================== PERMUTATION =====================
-        const wordInput = document.getElementById('wordInput');
-        const resultsContainer = document.getElementById('permResults');
-        const emptyState = document.getElementById('permEmptyState');
+        let wordInput = null;
+        let resultsContainer = null;
+        let emptyState = null;
         let debounceTimer;
 
-        wordInput.addEventListener('copy', (e) => { if (wordInput.value === '') e.preventDefault(); });
+        function initPermutation() {
+            wordInput = document.getElementById('wordInput');
+            resultsContainer = document.getElementById('permResults');
+            emptyState = document.getElementById('permEmptyState');
+            
+            if (!wordInput || !resultsContainer || !emptyState) return;
 
-        wordInput.addEventListener('input', () => {
-            clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(() => {
-                const value = wordInput.value.replace(/[^A-Za-z]/g, '');
-                if (value.length > 0) analyzeAndCalculate();
-                else hidePermResults();
-            }, 150);
-        });
+            wordInput.addEventListener('copy', (e) => { 
+                if (wordInput.value === '') e.preventDefault(); 
+            });
 
-        wordInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                analyzeAndCalculate();
-            }
-        });
+            wordInput.addEventListener('input', () => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    const value = wordInput.value.replace(/[^A-Za-z]/g, '');
+                    if (value.length > 0) analyzeAndCalculate();
+                    else hidePermResults();
+                }, DEBOUNCE_DELAY);
+            });
+
+            wordInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    analyzeAndCalculate();
+                }
+            });
+        }
 
         function showPermResults() {
-            emptyState.style.display = 'none';
-            resultsContainer.classList.add('visible');
+            if (emptyState && resultsContainer) {
+                emptyState.style.display = 'none';
+                resultsContainer.classList.add('visible');
+            }
         }
 
         function hidePermResults() {
-            emptyState.style.display = 'block';
-            resultsContainer.classList.remove('visible');
+            if (emptyState && resultsContainer) {
+                emptyState.style.display = 'block';
+                resultsContainer.classList.remove('visible');
+            }
         }
 
         function clearPermutation() {
-            wordInput.value = '';
-            hidePermResults();
-            wordInput.focus();
+            if (wordInput) {
+                wordInput.value = '';
+                hidePermResults();
+                wordInput.focus();
+            }
         }
 
         function analyzeAndCalculate() {
@@ -681,19 +729,25 @@ function debounce(func, wait) {
 
         // ===================== INITIALIZATION =====================
         document.addEventListener('DOMContentLoaded', () => {
+            // Initialize tooltip reference after DOM is ready
+            tooltip = document.getElementById('pascalTooltip');
+            
             applyLanguage(); // Initialize language
 
             // Attach Listeners
             const pascalRows = document.getElementById('pascalRows');
-            if (pascalRows) pascalRows.addEventListener('input', debounce(updatePascal, 50));
+            if (pascalRows) pascalRows.addEventListener('input', debounce(updatePascal, DEBOUNCE_DELAY));
 
             const latticeX = document.getElementById('latticeX');
             const latticeY = document.getElementById('latticeY');
-            if (latticeX) latticeX.addEventListener('input', debounce(updateLattice, 50));
-            if (latticeY) latticeY.addEventListener('input', debounce(updateLattice, 50));
+            if (latticeX) latticeX.addEventListener('input', debounce(updateLattice, DEBOUNCE_DELAY));
+            if (latticeY) latticeY.addEventListener('input', debounce(updateLattice, DEBOUNCE_DELAY));
 
             const peopleCount = document.getElementById('peopleCount');
-            if (peopleCount) peopleCount.addEventListener('input', debounce(updateHandshake, 50));
+            if (peopleCount) peopleCount.addEventListener('input', debounce(updateHandshake, DEBOUNCE_DELAY));
+
+            // Initialize permutation module
+            initPermutation();
 
             updatePascal();
             updateLattice();
